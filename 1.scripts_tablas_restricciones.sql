@@ -13,7 +13,7 @@ CREATE TABLE Usuarios (
     contrasena VARCHAR(255) NOT NULL CHECK (CHAR_LENGTH(contrasena) >= 8),
     telefono VARCHAR(20) NOT NULL,
     correoElectronico VARCHAR(255) NOT NULL UNIQUE
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Clientes (
     usuarioId INT NOT NULL PRIMARY KEY,
@@ -22,7 +22,7 @@ CREATE TABLE Clientes (
         FOREIGN KEY (usuarioId) REFERENCES Usuarios(usuarioId)
         ON DELETE CASCADE
         ON UPDATE CASCADE
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Veterinarios (
     usuarioId INT NOT NULL PRIMARY KEY,
@@ -32,7 +32,7 @@ CREATE TABLE Veterinarios (
         FOREIGN KEY (usuarioId) REFERENCES Usuarios(usuarioId)
         ON DELETE CASCADE
         ON UPDATE CASCADE
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Mascotas (
     mascotaId INT AUTO_INCREMENT PRIMARY KEY,
@@ -47,7 +47,7 @@ CREATE TABLE Mascotas (
         FOREIGN KEY (clienteId) REFERENCES Clientes(usuarioId)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Citas (
     citaId INT AUTO_INCREMENT PRIMARY KEY,
@@ -73,4 +73,4 @@ CREATE TABLE Citas (
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
     CONSTRAINT uq_veterinario_fecha_hora UNIQUE (veterinarioId, fechaHoraProgramada)
-) ENGINE=InnoDB;
+);
