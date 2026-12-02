@@ -33,6 +33,22 @@
 
    5.2. Escenarios de prueba con descripción textual y diagrama de objetos UML
 6. Matrices de trazabilidad: Matriz de trazabilidad entre los elementos del modelo conceptual y los requisitos de información y reglas de negocio.
+7. Modelo relacional en 3FN
+
+   7.1 Relaciones obtenidas al aplicar la transformación del modelo conceptual
+
+   7.2 Justificación de la estrategia de transformación de jerarquías (si se identificaron jerarquías en el MC)
+9. Scripts
+
+   9.1 Scripts de creación de tablas y restricciones
+
+   9.2 Scripts de creación de funciones y procedimientos
+
+   9.3 Scripts de cursores y listados de consultas
+
+   9.4 Script de creación de triggers
+
+   9.5 Script de insercción de datos de prueba
 ---
 
 ## 1. Introducción al problema
@@ -346,4 +362,39 @@ Se intenta registrar en el sistema una cita (citaPasada_RECHAZADA) con fecha y h
 
 [Matriz de trazabilidad](Matriz%20de%20trazabilidad.jpeg)
 
+## 7. Modelo relacional en 3FN
 
+#### 7.1 Relaciones obtenidas al aplicar la transformación del modelo conceptual
+
+Usuarios (usuarioId, dni, nombre, apellidos, nombreUsuario, contrasena, telefono, correoElectronico)
+   PK(usuarioId)
+   AK(dni)
+   AK(nombreUsuario)
+   AK(correoElectronico)
+
+Clientes (usuarioId, direccionPostal)
+   PK(usuarioId)
+   FK(usuarioId) / Usuarios
+
+Veterinarios (usuarioID, horarioTrabajo, activo)
+   PK(usuarioID)
+   FK(usuarioId)/Usuarios
+
+Mascotas (mascotaId, clienteId, numeroMicrochip, nombre, especie, raza, sexo, fechaNacimiento)
+   PK(mascotaId)
+   FK(clienteId) / Clientes
+   AK(numeroMicrochip) (cuando no sea nulo)
+   
+Citas (citaId, clienteId, mascotaId, veterinarioId, fechaHoraProgramada, motivo, estado, observaciones, coste)
+   PK(citaId)
+   FK(clienteId) / Clientes
+   FK(mascotaId) / Mascotas
+   FK(veterinarioId) / Veterinarios
+
+#### 7.2 Justificación de la estrategia de transformación de jerarquías (si se identificaron jerarquías en el MC)
+
+En el modelo conceptual se identifica la jerarquía de clasificación con superclase Usuario y subclases Cliente y Veterinario. Para transformarla se ha elegido la estrategia de una relación para cada clase de la jerarquía (Usuarios, Clientes y Veterinarios):
+
+- Evita almacenar valores null en atributos que solo aplican a un rol (como direccionPostal para los veterinarios o horarioTrabajo y activo para los clientes), a diferencia de usar una única tabla para toda la jerarquía.
+- Mantiene centralizados en Usuarios los datos comunes y las claves alternativas (dni, nombreUsuario, correoElectronico), evitando duplicar información y facilitando las consultas o gestiones sobre cualquier usuario del sistema.
+- Permite enlazar de forma directa y clara cada subclase con sus asociaciones específicas en el MC (Clientes con Mascotas mediante posee y solicita, y Veterinarios con Citas mediante asignada a)
