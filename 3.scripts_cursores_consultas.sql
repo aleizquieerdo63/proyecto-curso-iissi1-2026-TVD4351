@@ -1,6 +1,6 @@
 DELIMITER $$
 
-    
+   
 DROP PROCEDURE IF EXISTS p_listado_deudores$$
 CREATE PROCEDURE p_listado_deudores()
 BEGIN
