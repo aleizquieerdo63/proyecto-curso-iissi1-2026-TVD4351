@@ -367,29 +367,29 @@ Se intenta registrar en el sistema una cita (citaPasada_RECHAZADA) con fecha y h
 #### 7.1 Relaciones obtenidas al aplicar la transformación del modelo conceptual
 
 Usuarios (usuarioId, dni, nombre, apellidos, nombreUsuario, contrasena, telefono, correoElectronico)
-   PK(usuarioId)
-   AK(dni)
-   AK(nombreUsuario)
-   AK(correoElectronico)
+-   PK(usuarioId)
+-   AK(dni)
+-   AK(nombreUsuario)
+-   AK(correoElectronico)
 
 Clientes (usuarioId, direccionPostal)
-   PK(usuarioId)
-   FK(usuarioId) / Usuarios
+-   PK(usuarioId)
+-   FK(usuarioId) / Usuarios
 
 Veterinarios (usuarioID, horarioTrabajo, activo)
-   PK(usuarioID)
-   FK(usuarioId)/Usuarios
+-   PK(usuarioID)
+-   FK(usuarioId)/Usuarios
 
 Mascotas (mascotaId, clienteId, numeroMicrochip, nombre, especie, raza, sexo, fechaNacimiento)
-   PK(mascotaId)
-   FK(clienteId) / Clientes
-   AK(numeroMicrochip) (cuando no sea nulo)
+-   PK(mascotaId)
+-   FK(clienteId) / Clientes
+-   AK(numeroMicrochip) (cuando no sea nulo)
    
 Citas (citaId, clienteId, mascotaId, veterinarioId, fechaHoraProgramada, motivo, estado, observaciones, coste)
-   PK(citaId)
-   FK(clienteId) / Clientes
-   FK(mascotaId) / Mascotas
-   FK(veterinarioId) / Veterinarios
+-   PK(citaId)
+-   FK(clienteId) / Clientes
+-   FK(mascotaId) / Mascotas
+-   FK(veterinarioId) / Veterinarios
 
 #### 7.2 Justificación de la estrategia de transformación de jerarquías (si se identificaron jerarquías en el MC)
 
