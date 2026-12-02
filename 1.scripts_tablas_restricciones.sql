@@ -1,9 +1,3 @@
-CREATE DATABASE IF NOT EXISTS clinica_veterinaria
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-USE clinica_veterinaria;
-
 DROP TABLE IF EXISTS Citas;
 DROP TABLE IF EXISTS Mascotas;
 DROP TABLE IF EXISTS Veterinarios;
