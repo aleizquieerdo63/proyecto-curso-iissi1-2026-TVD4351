@@ -1,139 +1,176 @@
-DROP FUNCTION IF EXISTS f_num_mascotas_cliente;
-DROP FUNCTION IF EXISTS f_gasto_total_cliente;
-DROP PROCEDURE IF EXISTS p_registrar_cliente;
-DROP PROCEDURE IF EXISTS p_registrar_veterinario;
-DROP PROCEDURE IF EXISTS p_programar_cita;
-DROP PROCEDURE IF EXISTS p_cancelar_cita;
+DELIMITER $$
 
-DELIMITER //
+DROP FUNCTION IF EXISTS fn_dentro_horario_apertura$$
+CREATE FUNCTION fn_dentro_horario_apertura(p_fecha DATETIME)
+RETURNS BOOLEAN
+DETERMINISTIC
+BEGIN
+    RETURN WEEKDAY(p_fecha) <= 4
+       AND TIME(p_fecha) >= '09:00:00'
+       AND TIME(p_fecha) <= '19:30:00';
+END$$
 
-  
-CREATE FUNCTION f_num_mascotas_cliente(p_clienteId INT)
+DROP FUNCTION IF EXISTS fn_num_mascotas_activas$$
+CREATE FUNCTION fn_num_mascotas_activas(p_clienteId INT)
 RETURNS INT
-DETERMINISTIC
 READS SQL DATA
 BEGIN
-    DECLARE v_total INT DEFAULT 0;
-    
-    SELECT COUNT(*) INTO v_total
-    FROM Mascotas
-    WHERE clienteId = p_clienteId;
-    
-    RETURN v_total;
-END //
+    RETURN (SELECT COUNT(*) FROM Mascotas
+            WHERE clienteId = p_clienteId AND activo = TRUE);
+END$$
 
-
-CREATE FUNCTION f_gasto_total_cliente(p_clienteId INT)
+DROP FUNCTION IF EXISTS fn_importe_pendiente$$
+CREATE FUNCTION fn_importe_pendiente(p_clienteId INT)
 RETURNS DECIMAL(10, 2)
-DETERMINISTIC
 READS SQL DATA
 BEGIN
-    DECLARE v_total DECIMAL(10, 2) DEFAULT 0.00;
-    
-    SELECT IFNULL(SUM(coste), 0.00) INTO v_total
-    FROM Citas
-    WHERE clienteId = p_clienteId
-      AND estado = 'ATENDIDA';
-      
-    RETURN v_total;
-END //
+    RETURN IFNULL((SELECT SUM(c.coste)
+                   FROM Citas c
+                   JOIN Mascotas m ON m.mascotaId = c.mascotaId
+                   WHERE m.clienteId = p_clienteId
+                     AND c.estado = 'ATENDIDA'
+                     AND c.pagada = FALSE), 0);
+END$$
 
-
-CREATE PROCEDURE p_registrar_cliente(
-    IN p_dni VARCHAR(9),
-    IN p_nombre VARCHAR(60),
-    IN p_apellidos VARCHAR(100),
-    IN p_nombreUsuario VARCHAR(40),
-    IN p_contrasena VARCHAR(255),
-    IN p_telefono VARCHAR(15),
-    IN p_correoElectronico VARCHAR(120),
-    IN p_direccionPostal VARCHAR(200)
-)
+DROP FUNCTION IF EXISTS fn_tiene_deuda$$
+CREATE FUNCTION fn_tiene_deuda(p_clienteId INT)
+RETURNS BOOLEAN
+READS SQL DATA
 BEGIN
-    DECLARE v_nuevoUsuarioId INT;
-    
-    DECLARE EXIT HANDLER FOR SQLEXCEPTION
-    BEGIN
-        ROLLBACK;
-        RESIGNAL;
-    END;
-    
-    START TRANSACTION;
-    
-    INSERT INTO Usuarios (dni, nombre, apellidos, nombreUsuario, contrasena, telefono, correoElectronico)
-    VALUES (p_dni, p_nombre, p_apellidos, p_nombreUsuario, p_contrasena, p_telefono, p_correoElectronico);
-    
-    SET v_nuevoUsuarioId = LAST_INSERT_ID();
-    
-    INSERT INTO Clientes (usuarioId, direccionPostal)
-    VALUES (v_nuevoUsuarioId, p_direccionPostal);
-    
-    COMMIT;
-END //
+    RETURN EXISTS (SELECT 1
+                   FROM Citas c
+                   JOIN Mascotas m ON m.mascotaId = c.mascotaId
+                   WHERE m.clienteId = p_clienteId
+                     AND c.estado = 'ATENDIDA'
+                     AND c.pagada = FALSE
+                     AND c.coste > 0);
+END$$
 
 
-CREATE PROCEDURE p_registrar_veterinario(
-    IN p_dni VARCHAR(9),
-    IN p_nombre VARCHAR(60),
-    IN p_apellidos VARCHAR(100),
-    IN p_nombreUsuario VARCHAR(40),
-    IN p_contrasena VARCHAR(255),
-    IN p_telefono VARCHAR(15),
-    IN p_correoElectronico VARCHAR(120),
-    IN p_horarioTrabajo VARCHAR(100),
-    IN p_activo BOOLEAN
-)
-BEGIN
-    DECLARE v_nuevoUsuarioId INT;
-    
-    DECLARE EXIT HANDLER FOR SQLEXCEPTION
-    BEGIN
-        ROLLBACK;
-        RESIGNAL;
-    END;
-    
-    START TRANSACTION;
-    
-    INSERT INTO Usuarios (dni, nombre, apellidos, nombreUsuario, contrasena, telefono, correoElectronico)
-    VALUES (p_dni, p_nombre, p_apellidos, p_nombreUsuario, p_contrasena, p_telefono, p_correoElectronico);
-    
-    SET v_nuevoUsuarioId = LAST_INSERT_ID();
-    
-    INSERT INTO Veterinarios (usuarioId, horarioTrabajo, activo)
-    VALUES (v_nuevoUsuarioId, p_horarioTrabajo, IFNULL(p_activo, TRUE));
-    
-    COMMIT;
-END //
-
-
-CREATE PROCEDURE p_programar_cita(
+DROP PROCEDURE IF EXISTS p_validar_cita$$
+CREATE PROCEDURE p_validar_cita(
+    IN p_citaId        INT,          -- 0 si es una cita nueva
     IN p_veterinarioId INT,
-    IN p_clienteId INT,
-    IN p_mascotaId INT,
-    IN p_fechaHoraProgramada DATETIME,
-    IN p_motivo ENUM('CONSULTA_GENERAL', 'REVISION', 'URGENCIA'),
-    IN p_observaciones TEXT,
-    IN p_coste DECIMAL(8, 2)
+    IN p_mascotaId     INT,
+    IN p_fecha         DATETIME,
+    IN p_motivo        VARCHAR(20),
+    IN p_estado        VARCHAR(20)
 )
 BEGIN
-    INSERT INTO Citas (
-        veterinarioId, clienteId, mascotaId, fechaHoraProgramada,
-        motivo, estado, observaciones, coste
-    )
-    VALUES (
-        p_veterinarioId, p_clienteId, p_mascotaId, p_fechaHoraProgramada,
-        p_motivo, 'PENDIENTE', p_observaciones, p_coste
-    );
-END //
+    DECLARE v_solapadas INT DEFAULT 0;
+    DECLARE v_activo    BOOLEAN;
+    DECLARE v_clienteId INT;
+
+    IF p_estado <> 'CANCELADA' THEN
+        SELECT COUNT(*) INTO v_solapadas
+        FROM Citas
+        WHERE veterinarioId = p_veterinarioId
+          AND citaId <> p_citaId
+          AND estado <> 'CANCELADA'
+          AND ABS(TIMESTAMPDIFF(MINUTE, fechaHoraProgramada, p_fecha)) < 30;
+
+        IF v_solapadas > 0 THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'RN-01: el veterinario ya tiene una cita en ese tramo horario';
+        END IF;
+    END IF;
+
+    IF p_estado IN ('PENDIENTE', 'CONFIRMADA') THEN
+        IF p_fecha <= NOW() THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'RN-06: la cita debe programarse en una fecha y hora futuras';
+        END IF;
+
+        SET v_activo = (SELECT activo FROM Veterinarios WHERE usuarioId = p_veterinarioId);
+        IF v_activo IS NULL OR v_activo = FALSE THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'RN-02: el veterinario no existe o está dado de baja';
+        END IF;
+
+        IF NOT fn_dentro_horario_apertura(p_fecha) THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'RN-02: la cita está fuera del horario de apertura de la clínica';
+        END IF;
+
+        SET v_clienteId = (SELECT clienteId FROM Mascotas
+                           WHERE mascotaId = p_mascotaId AND activo = TRUE);
+        IF v_clienteId IS NULL THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'La mascota no existe o está dada de baja';
+        END IF;
+
+        SET v_activo = (SELECT activo FROM Clientes WHERE usuarioId = v_clienteId);
+        IF v_activo = FALSE THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'El cliente está dado de baja';
+        END IF;
+
+        -- RN-05: cita anterior sin pagar (salvo urgencias)
+        IF p_motivo <> 'URGENCIA' AND fn_tiene_deuda(v_clienteId) THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'RN-05: el cliente tiene una cita anterior sin pagar';
+        END IF;
+    END IF;
+END$$
 
 
-CREATE PROCEDURE p_cancelar_cita(
-    IN p_citaId INT
+
+DROP PROCEDURE IF EXISTS p_registrar_cita$$
+CREATE PROCEDURE p_registrar_cita(
+    IN  p_mascotaId     INT,
+    IN  p_veterinarioId INT,
+    IN  p_fecha         DATETIME,
+    IN  p_motivo        VARCHAR(20),
+    IN  p_coste         DECIMAL(8, 2),
+    IN  p_observaciones TEXT,
+    OUT p_citaId        INT
 )
 BEGIN
-    UPDATE Citas
-    SET estado = 'CANCELADA'
-    WHERE citaId = p_citaId;
-END //
+    INSERT INTO Citas (veterinarioId, mascotaId, fechaHoraProgramada,
+                       motivo, observaciones, coste)
+    VALUES (p_veterinarioId, p_mascotaId, p_fecha,
+            p_motivo, p_observaciones, p_coste);
+    SET p_citaId = LAST_INSERT_ID();
+END$$
+
+DROP PROCEDURE IF EXISTS p_cambiar_estado_cita$$
+CREATE PROCEDURE p_cambiar_estado_cita(
+    IN p_citaId INT,
+    IN p_estado VARCHAR(20)
+)
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM Citas WHERE citaId = p_citaId) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La cita no existe';
+    END IF;
+    UPDATE Citas SET estado = p_estado WHERE citaId = p_citaId;
+END$$
+
+DROP PROCEDURE IF EXISTS p_pagar_cita$$
+CREATE PROCEDURE p_pagar_cita(IN p_citaId INT)
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM Citas WHERE citaId = p_citaId) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La cita no existe';
+    END IF;
+    UPDATE Citas SET pagada = TRUE WHERE citaId = p_citaId;
+END$$
+
+DROP PROCEDURE IF EXISTS p_baja_cliente$$
+CREATE PROCEDURE p_baja_cliente(IN p_clienteId INT)
+BEGIN
+    UPDATE Clientes SET activo = FALSE WHERE usuarioId = p_clienteId;
+    UPDATE Mascotas SET activo = FALSE WHERE clienteId = p_clienteId;
+END$$
+
+DROP PROCEDURE IF EXISTS p_baja_mascota$$
+CREATE PROCEDURE p_baja_mascota(IN p_mascotaId INT)
+BEGIN
+    UPDATE Mascotas SET activo = FALSE WHERE mascotaId = p_mascotaId;
+END$$
+
+DROP PROCEDURE IF EXISTS p_baja_veterinario$$
+CREATE PROCEDURE p_baja_veterinario(IN p_veterinarioId INT)
+BEGIN
+    UPDATE Veterinarios SET activo = FALSE WHERE usuarioId = p_veterinarioId;
+END$$
 
 DELIMITER ;
