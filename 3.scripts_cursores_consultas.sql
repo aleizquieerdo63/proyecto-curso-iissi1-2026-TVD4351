@@ -1,167 +1,167 @@
-SELECT 
-    c.citaId,
-    c.fechaHoraProgramada,
-    c.motivo,
-    c.estado,
-    c.coste,
-    m.nombre AS nombreMascota,
-    m.especie,
-    CONCAT(uc.nombre, ' ', uc.apellidos) AS nombreCliente,
-    CONCAT(uv.nombre, ' ', uv.apellidos) AS nombreVeterinario
-FROM Citas c
-JOIN Mascotas m ON c.mascotaId = m.mascotaId
-JOIN Clientes cl ON c.clienteId = cl.usuarioId
-JOIN Usuarios uc ON cl.usuarioId = uc.usuarioId
-JOIN Veterinarios v ON c.veterinarioId = v.usuarioId
-JOIN Usuarios uv ON v.usuarioId = uv.usuarioId
-ORDER BY c.fechaHoraProgramada ASC;
+DELIMITER $$
 
-SELECT 
-    u.usuarioId,
-    u.dni,
-    CONCAT(u.nombre, ' ', u.apellidos) AS cliente,
-    cl.direccionPostal,
-    COUNT(m.mascotaId) AS totalMascotas
-FROM Clientes cl
-JOIN Usuarios u ON cl.usuarioId = u.usuarioId
-LEFT JOIN Mascotas m ON cl.usuarioId = m.clienteId
-GROUP BY u.usuarioId, u.dni, u.nombre, u.apellidos, cl.direccionPostal
-ORDER BY totalMascotas DESC;
-
-SELECT 
-    u.usuarioId AS veterinarioId,
-    CONCAT(u.nombre, ' ', u.apellidos) AS veterinario,
-    v.horarioTrabajo,
-    COUNT(c.citaId) AS citasAtendidas,
-    IFNULL(SUM(c.coste), 0.00) AS ingresosGenerados
-FROM Veterinarios v
-JOIN Usuarios u ON v.usuarioId = u.usuarioId
-LEFT JOIN Citas c ON v.usuarioId = c.veterinarioId AND c.estado = 'ATENDIDA'
-WHERE v.activo = TRUE
-GROUP BY u.usuarioId, u.nombre, u.apellidos, v.horarioTrabajo
-ORDER BY ingresosGenerados DESC;
-
-SELECT 
-    motivo,
-    COUNT(*) AS totalCitas,
-    SUM(CASE WHEN estado = 'ATENDIDA' THEN 1 ELSE 0 END) AS atendidas,
-    SUM(CASE WHEN estado = 'CANCELADA' THEN 1 ELSE 0 END) AS canceladas,
-    ROUND(AVG(coste), 2) AS costeMedio
-FROM Citas
-GROUP BY motivo;
-
-SELECT 
-    m.mascotaId,
-    m.nombre,
-    m.especie,
-    m.raza,
-    CONCAT(u.nombre, ' ', u.apellidos) AS propietario
-FROM Mascotas m
-JOIN Usuarios u ON m.clienteId = u.usuarioId
-WHERE m.mascotaId NOT IN (
-    SELECT DISTINCT mascotaId FROM Citas
-);
-
-
-DROP PROCEDURE IF EXISTS p_cursor_confirmar_citas_proximas;
-DROP PROCEDURE IF EXISTS p_cursor_resumen_mascotas_clientes;
-
-DELIMITER //
-
-  
-CREATE PROCEDURE p_cursor_confirmar_citas_proximas()
+    
+DROP PROCEDURE IF EXISTS p_listado_deudores$$
+CREATE PROCEDURE p_listado_deudores()
 BEGIN
-    DECLARE v_fin INT DEFAULT FALSE;
-    DECLARE v_citaId INT;
-    DECLARE v_fecha DATETIME;
-    DECLARE v_mascota VARCHAR(60);
-    DECLARE v_cliente VARCHAR(160);
-    
-    DECLARE cur_citas CURSOR FOR
-        SELECT c.citaId, c.fechaHoraProgramada, m.nombre, CONCAT(u.nombre, ' ', u.apellidos)
-        FROM Citas c
-        JOIN Mascotas m ON c.mascotaId = m.mascotaId
-        JOIN Usuarios u ON c.clienteId = u.usuarioId
-        WHERE c.estado = 'PENDIENTE'
-          AND c.fechaHoraProgramada >= NOW();
-          
-    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fin = TRUE;
-    
-    DROP TEMPORARY TABLE IF EXISTS tmp_citas_confirmadas;
-    CREATE TEMPORARY TABLE tmp_citas_confirmadas (
-        citaId INT,
-        fechaHora DATETIME,
-        mascota VARCHAR(60),
-        cliente VARCHAR(160),
-        nuevoEstado VARCHAR(20)
-    );
-    
-    OPEN cur_citas;
-    
-    bucle_citas: LOOP
-        FETCH cur_citas INTO v_citaId, v_fecha, v_mascota, v_cliente;
-        IF v_fin THEN
-            LEAVE bucle_citas;
-        END IF;
-        
-        UPDATE Citas
-        SET estado = 'CONFIRMADA'
-        WHERE citaId = v_citaId;
-        
-        INSERT INTO tmp_citas_confirmadas
-        VALUES (v_citaId, v_fecha, v_mascota, v_cliente, 'CONFIRMADA');
-    END LOOP;
-    
-    CLOSE cur_citas;
-    
-    SELECT * FROM tmp_citas_confirmadas;
-    DROP TEMPORARY TABLE IF EXISTS tmp_citas_confirmadas;
-END //
-
-CREATE PROCEDURE p_cursor_resumen_mascotas_clientes()
-BEGIN
-    DECLARE v_fin INT DEFAULT FALSE;
+    DECLARE v_fin       INT DEFAULT 0;
     DECLARE v_clienteId INT;
-    DECLARE v_nombreCliente VARCHAR(160);
-    DECLARE v_listaMascotas TEXT;
-    DECLARE v_numMascotas INT;
-    
-    DECLARE cur_clientes CURSOR FOR
-        SELECT cl.usuarioId, CONCAT(u.nombre, ' ', u.apellidos)
-        FROM Clientes cl
-        JOIN Usuarios u ON cl.usuarioId = u.usuarioId;
-        
-    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fin = TRUE;
-    
-    DROP TEMPORARY TABLE IF EXISTS tmp_resumen_clientes;
-    CREATE TEMPORARY TABLE tmp_resumen_clientes (
+    DECLARE v_nombre    VARCHAR(200);
+    DECLARE v_telefono  VARCHAR(15);
+    DECLARE v_deuda     DECIMAL(10, 2);
+
+    DECLARE cur_deudores CURSOR FOR
+        SELECT u.usuarioId, CONCAT(u.nombre, ' ', u.apellidos), u.telefono,
+               SUM(c.coste)
+        FROM Citas c
+        JOIN Mascotas m ON m.mascotaId = c.mascotaId
+        JOIN Usuarios u ON u.usuarioId = m.clienteId
+        WHERE c.estado = 'ATENDIDA' AND c.pagada = FALSE
+        GROUP BY u.usuarioId, u.nombre, u.apellidos, u.telefono;
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fin = 1;
+
+    DROP TEMPORARY TABLE IF EXISTS tmp_deudores;
+    CREATE TEMPORARY TABLE tmp_deudores (
         clienteId INT,
-        cliente VARCHAR(160),
-        totalMascotas INT,
-        mascotas TEXT
+        cliente   VARCHAR(200),
+        telefono  VARCHAR(15),
+        deuda     DECIMAL(10, 2),
+        nivel     VARCHAR(10)
     );
-    
-    OPEN cur_clientes;
-    
-    bucle_clientes: LOOP
-        FETCH cur_clientes INTO v_clienteId, v_nombreCliente;
-        IF v_fin THEN
-            LEAVE bucle_clientes;
+
+    OPEN cur_deudores;
+    bucle: LOOP
+        FETCH cur_deudores INTO v_clienteId, v_nombre, v_telefono, v_deuda;
+        IF v_fin = 1 THEN
+            LEAVE bucle;
         END IF;
-        
-        SELECT COUNT(*), IFNULL(GROUP_CONCAT(CONCAT(nombre, ' (', especie, ')') SEPARATOR ', '), 'Sin mascotas')
-        INTO v_numMascotas, v_listaMascotas
-        FROM Mascotas
-        WHERE clienteId = v_clienteId;
-        
-        INSERT INTO tmp_resumen_clientes
-        VALUES (v_clienteId, v_nombreCliente, v_numMascotas, v_listaMascotas);
-    END LOOP;
-    
-    CLOSE cur_clientes;
-    
-    SELECT * FROM tmp_resumen_clientes;
-    DROP TEMPORARY TABLE IF EXISTS tmp_resumen_clientes;
-END //
+        INSERT INTO tmp_deudores
+        VALUES (v_clienteId, v_nombre, v_telefono, v_deuda,
+                IF(v_deuda >= 100, 'ALTO', 'NORMAL'));
+    END LOOP bucle;
+    CLOSE cur_deudores;
+
+    SELECT * FROM tmp_deudores ORDER BY deuda DESC;
+    DROP TEMPORARY TABLE tmp_deudores;
+END$$
+
+
+DROP PROCEDURE IF EXISTS p_recordatorios_citas$$
+CREATE PROCEDURE p_recordatorios_citas()
+BEGIN
+    DECLARE v_fin      INT DEFAULT 0;
+    DECLARE v_citaId   INT;
+    DECLARE v_fecha    DATETIME;
+    DECLARE v_estado   VARCHAR(20);
+    DECLARE v_cliente  VARCHAR(200);
+    DECLARE v_telefono VARCHAR(15);
+    DECLARE v_mascota  VARCHAR(60);
+    DECLARE v_vet      VARCHAR(160);
+
+    DECLARE cur_citas CURSOR FOR
+        SELECT c.citaId, c.fechaHoraProgramada, c.estado,
+               CONCAT(uc.nombre, ' ', uc.apellidos), uc.telefono,
+               m.nombre, CONCAT(uv.nombre, ' ', uv.apellidos)
+        FROM Citas c
+        JOIN Mascotas m  ON m.mascotaId = c.mascotaId
+        JOIN Usuarios uc ON uc.usuarioId = m.clienteId
+        JOIN Usuarios uv ON uv.usuarioId = c.veterinarioId
+        WHERE c.estado IN ('PENDIENTE', 'CONFIRMADA')
+          AND c.fechaHoraProgramada BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 72 HOUR)
+        ORDER BY c.fechaHoraProgramada;
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fin = 1;
+
+    DROP TEMPORARY TABLE IF EXISTS tmp_recordatorios;
+    CREATE TEMPORARY TABLE tmp_recordatorios (
+        citaId   INT,
+        telefono VARCHAR(15),
+        accion   VARCHAR(40),
+        mensaje  VARCHAR(300)
+    );
+
+    OPEN cur_citas;
+    bucle: LOOP
+        FETCH cur_citas INTO v_citaId, v_fecha, v_estado,
+                             v_cliente, v_telefono, v_mascota, v_vet;
+        IF v_fin = 1 THEN
+            LEAVE bucle;
+        END IF;
+        INSERT INTO tmp_recordatorios
+        VALUES (v_citaId, v_telefono,
+                IF(v_estado = 'PENDIENTE' AND TIMESTAMPDIFF(HOUR, NOW(), v_fecha) <= 48,
+                   'LLAMAR YA: CONFIRMAR O ANULAR', 'RECORDATORIO'),
+                CONCAT('Hola ', v_cliente, ', le recordamos la cita de ', v_mascota,
+                       ' el ', DATE_FORMAT(v_fecha, '%d/%m/%Y a las %H:%i'),
+                       ' con ', v_vet, '.'));
+    END LOOP bucle;
+    CLOSE cur_citas;
+
+    SELECT * FROM tmp_recordatorios;
+    DROP TEMPORARY TABLE tmp_recordatorios;
+END$$
 
 DELIMITER ;
+
+
+
+SELECT u.usuarioId, u.dni, CONCAT(u.nombre, ' ', u.apellidos) AS cliente,
+       u.telefono, u.correoElectronico, c.direccionPostal, c.activo
+FROM Clientes c
+JOIN Usuarios u ON u.usuarioId = c.usuarioId
+ORDER BY u.apellidos, u.nombre;
+
+SELECT m.mascotaId, m.numeroMicrochip, m.nombre AS mascota, m.especie, m.raza,
+       CONCAT(u.nombre, ' ', u.apellidos) AS dueno, m.activo
+FROM Mascotas m
+JOIN Usuarios u ON u.usuarioId = m.clienteId
+ORDER BY m.nombre;
+
+SELECT c.citaId, c.fechaHoraProgramada, c.motivo, c.estado,
+       m.nombre AS mascota,
+       CONCAT(uc.nombre, ' ', uc.apellidos) AS cliente,
+       CONCAT(uv.nombre, ' ', uv.apellidos) AS veterinario
+FROM Citas c
+JOIN Mascotas m  ON m.mascotaId = c.mascotaId
+JOIN Usuarios uc ON uc.usuarioId = m.clienteId
+JOIN Usuarios uv ON uv.usuarioId = c.veterinarioId
+WHERE c.estado <> 'CANCELADA' AND c.fechaHoraProgramada >= NOW()
+ORDER BY c.fechaHoraProgramada;
+
+SELECT u.usuarioId, u.dni, CONCAT(u.nombre, ' ', u.apellidos) AS usuario,
+       u.nombreUsuario,
+       CASE WHEN v.usuarioId IS NOT NULL THEN 'VETERINARIO'
+            WHEN c.usuarioId IS NOT NULL THEN 'CLIENTE'
+            ELSE 'SIN ROL' END AS rol,
+       COALESCE(v.activo, c.activo) AS activo
+FROM Usuarios u
+LEFT JOIN Veterinarios v ON v.usuarioId = u.usuarioId
+LEFT JOIN Clientes c     ON c.usuarioId = u.usuarioId
+ORDER BY rol, u.apellidos;
+
+SELECT CONCAT(u.nombre, ' ', u.apellidos) AS veterinario,
+       COUNT(*) AS citas_atendidas,
+       SUM(c.coste) AS facturado,
+       SUM(CASE WHEN c.pagada THEN c.coste ELSE 0 END) AS cobrado
+FROM Citas c
+JOIN Usuarios u ON u.usuarioId = c.veterinarioId
+WHERE c.estado = 'ATENDIDA'
+GROUP BY u.usuarioId, u.nombre, u.apellidos;
+
+SELECT CONCAT(u.nombre, ' ', u.apellidos) AS cliente,
+       fn_num_mascotas_activas(u.usuarioId) AS mascotas_activas
+FROM Clientes c
+JOIN Usuarios u ON u.usuarioId = c.usuarioId
+ORDER BY mascotas_activas DESC;
+
+SELECT CONCAT(u.nombre, ' ', u.apellidos) AS cliente
+FROM Clientes c
+JOIN Usuarios u ON u.usuarioId = c.usuarioId
+WHERE NOT EXISTS (SELECT 1
+                  FROM Mascotas m
+                  JOIN Citas ci ON ci.mascotaId = m.mascotaId
+                  WHERE m.clienteId = c.usuarioId);
+
+CALL p_listado_deudores();
+CALL p_recordatorios_citas();
