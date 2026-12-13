@@ -5,72 +5,66 @@ DROP TABLE IF EXISTS Clientes;
 DROP TABLE IF EXISTS Usuarios;
 
 CREATE TABLE Usuarios (
-    usuarioId INT AUTO_INCREMENT PRIMARY KEY,
-    dni VARCHAR(15) NOT NULL UNIQUE,
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    dni VARCHAR(9) NOT NULL UNIQUE,
     nombre VARCHAR(100) NOT NULL,
     apellidos VARCHAR(150) NOT NULL,
     nombreUsuario VARCHAR(50) NOT NULL UNIQUE,
     contrasena VARCHAR(255) NOT NULL CHECK (CHAR_LENGTH(contrasena) >= 8),
-    telefono VARCHAR(20) NOT NULL,
+    telefono INT NOT NULL,
     correoElectronico VARCHAR(255) NOT NULL UNIQUE
 );
 
 CREATE TABLE Clientes (
-    usuarioId INT NOT NULL PRIMARY KEY,
+    id NOT NULL PRIMARY KEY,
     direccionPostal VARCHAR(255) NOT NULL,
-    CONSTRAINT fk_clientes_usuario
-        FOREIGN KEY (usuarioId) REFERENCES Usuarios(usuarioId)
+    usuarioId INT NOT NULL,
+    FOREIGN KEY (usuarioId) REFERENCES Usuarios(id)
         ON DELETE CASCADE
         ON UPDATE CASCADE
 );
 
 CREATE TABLE Veterinarios (
-    usuarioId INT NOT NULL PRIMARY KEY,
-    horarioTrabajo VARCHAR(100) NOT NULL,
-    activo BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT fk_veterinarios_usuario
-        FOREIGN KEY (usuarioId) REFERENCES Usuarios(usuarioId)
-        ON DELETE CASCADE
-        ON UPDATE CASCADE
+   id INT NOT NULL PRIMARY KEY,
+   horarioTrabajo VARCHAR(100) NOT NULL,
+   activo BOOLEAN NOT NULL DEFAULT TRUE,
+   usuarioId INT NOT NULL,
+   FOREIGN KEY (usuarioId) REFERENCES Usuarios(id)
+      ON DELETE CASCADE
+      ON UPDATE CASCADE
 );
 
 CREATE TABLE Mascotas (
-    mascotaId INT AUTO_INCREMENT PRIMARY KEY,
-    clienteId INT NOT NULL,
-    numeroMicrochip VARCHAR(50) NULL UNIQUE,
-    nombre VARCHAR(100) NOT NULL,
-    especie VARCHAR(100) NOT NULL,
-    raza VARCHAR(100) NOT NULL,
-    sexo ENUM('MACHO', 'HEMBRA') NOT NULL,
-    fechaNacimiento DATE NOT NULL,
-    CONSTRAINT fk_mascotas_cliente
-        FOREIGN KEY (clienteId) REFERENCES Clientes(usuarioId)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE
+   id INT AUTO_INCREMENT PRIMARY KEY,
+   clienteId INT NOT NULL,
+   numeroMicrochip VARCHAR(50) NULL UNIQUE,
+   nombre VARCHAR(100) NOT NULL,
+   especie VARCHAR(100) NOT NULL,
+   raza VARCHAR(100) NOT NULL,
+   sexo ENUM('MACHO', 'HEMBRA') NOT NULL,
+   fechaNacimiento DATE NOT NULL,
+   FOREIGN KEY (clienteId) REFERENCES Clientes(id)
+      ON DELETE RESTRICT
+      ON UPDATE CASCADE
 );
 
 CREATE TABLE Citas (
-    citaId INT AUTO_INCREMENT PRIMARY KEY,
-    clienteId INT NOT NULL,
-    mascotaId INT NOT NULL,
-    veterinarioId INT NOT NULL,
-    fechaHoraProgramada DATETIME NOT NULL,
-    motivo ENUM('CONSULTA_GENERAL', 'REVISION', 'URGENCIA') NOT NULL,
-    estado ENUM('PENDIENTE', 'CONFIRMADA', 'ATENDIDA', 'CANCELADA') NOT NULL DEFAULT 'PENDIENTE',
-    observaciones TEXT NULL,
-    coste DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (coste >= 0),
-    pagada BOOLEAN NOT NULL DEFAULT FALSE,
-    CONSTRAINT fk_citas_cliente
-        FOREIGN KEY (clienteId) REFERENCES Clientes(usuarioId)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
-    CONSTRAINT fk_citas_mascota
-        FOREIGN KEY (mascotaId) REFERENCES Mascotas(mascotaId)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
-    CONSTRAINT fk_citas_veterinario
-        FOREIGN KEY (veterinarioId) REFERENCES Veterinarios(usuarioId)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
-    CONSTRAINT uq_veterinario_fecha_hora UNIQUE (veterinarioId, fechaHoraProgramada)
+   id INT AUTO_INCREMENT PRIMARY KEY,
+   clienteId INT NOT NULL,
+   mascotaId INT NOT NULL,
+   veterinarioId INT NOT NULL,
+   fechaHoraProgramada DATETIME NOT NULL,
+   motivo ENUM('CONSULTA_GENERAL', 'REVISION', 'URGENCIA') NOT NULL,
+   estado ENUM('PENDIENTE', 'CONFIRMADA', 'ATENDIDA', 'CANCELADA') NOT NULL DEFAULT 'PENDIENTE',
+   observaciones TEXT NULL,
+   coste DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (coste >= 0),
+   FOREIGN KEY (clienteId) REFERENCES Clientes(id)
+      ON DELETE RESTRICT
+      ON UPDATE CASCADE,
+   FOREIGN KEY (mascotaId) REFERENCES Mascotas(id)
+      ON DELETE RESTRICT
+      ON UPDATE CASCADE,
+   FOREIGN KEY (veterinarioId) REFERENCES Veterinarios(id)
+      ON DELETE RESTRICT
+      ON UPDATE CASCADE
 );
