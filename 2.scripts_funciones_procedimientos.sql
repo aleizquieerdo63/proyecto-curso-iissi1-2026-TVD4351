@@ -44,7 +44,7 @@ BEGIN
 	
  	START TRANSACTION;
 	
-   INSERT INTO Usuario (
+   INSERT INTO Usuarios (
       dni, nombre, apellidos, nombreUsuario, contrasena, telefono, correoElectronico
    ) VALUES (
       p_dni, p_nombre, p_apellidos, p_nombre_usuario, p_contrasena, p_telefono, p_correo_electronico
@@ -52,7 +52,7 @@ BEGIN
 
 	SET v_usuarioId = LAST_INSERT_ID();
 	
-   INSERT INTO Cliente (
+   INSERT INTO Clientes (
    	direccionPostal, usuarioId
    ) VALUES (
      p_direccion_postal, v_usuarioId
