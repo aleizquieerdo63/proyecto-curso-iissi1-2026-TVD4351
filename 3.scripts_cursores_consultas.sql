@@ -28,4 +28,4 @@ FROM mascotas
 JOIN clientes ON clientes.id = mascotas.clienteId
 JOIN usuarios ON usuarios.id = clientes.usuarioId
 WHERE especie = 'Perro'
-ORDER BY fechaNacimiento DESC;
+ORDER BY fechaNacimiento ASC;
