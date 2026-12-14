@@ -1,25 +1,31 @@
-CREATE OR REPLACE VIEW VistaAgendaVeterinarios AS
-SELECT 
-    c.citaId,
-    c.fechaHoraProgramada,
-    c.motivo,
-    c.estado,
-    c.coste,
-    m.nombre AS nombre_mascota,
-    m.especie,
-    CONCAT(u_cli.nombre, ' ', u_cli.apellidos) AS nombre_cliente,
-    CONCAT(u_vet.nombre, ' ', u_vet.apellidos) AS nombre_veterinario
-FROM Citas c
-JOIN Mascotas m ON c.mascotaId = m.mascotaId
-JOIN Clientes cli ON c.clienteId = cli.usuarioId
-JOIN Usuarios u_cli ON cli.usuarioId = u_cli.usuarioId
-JOIN Veterinarios vet ON c.veterinarioId = vet.usuarioId
-JOIN Usuarios u_vet ON vet.usuarioId = u_vet.usuarioId;
+-- Vista para tener los datos de la mascota y los nombres y apellidos del dueño
 
-CREATE OR REPLACE VIEW VistaEstadisticasCitas AS
+CREATE OR REPLACE VIEW vistaMascotaCliente AS
 SELECT 
-    estado,
-    COUNT(*) AS total_citas,
-    SUM(coste) AS recaudacion_total
-FROM Citas
-GROUP BY estado;
+	m.id,
+	m.numeroMicrochip,
+	m.nombre,
+	m.especie,
+	m.raza,
+	m.sexo,
+	m.fechaNacimiento,
+	usuarios.nombre AS nombreCliente,
+	usuarios.apellidos
+FROM mascotas m
+JOIN clientes ON clientes.id = m.clienteId
+JOIN usuarios ON usuarios.id = clientes.usuarioId;
+
+-- Consulta para obtener una lista de perros ordenado de mas mayor a mas joven
+
+SELECT 
+    mascotas.id,
+    mascotas.nombre,
+    especie,
+    raza,
+    usuarios.nombre,
+    usuarios.apellidos
+FROM mascotas
+JOIN clientes ON clientes.id = mascotas.clienteId
+JOIN usuarios ON usuarios.id = clientes.usuarioId
+WHERE especie = 'Perro'
+ORDER BY fechaNacimiento DESC;
