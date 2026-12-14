@@ -16,7 +16,7 @@ CREATE TABLE Usuarios (
 );
 
 CREATE TABLE Clientes (
-    id NOT NULL PRIMARY KEY,
+    id INT AUTO_INCREMENT PRIMARY KEY,
     direccionPostal VARCHAR(255) NOT NULL,
     usuarioId INT NOT NULL,
     FOREIGN KEY (usuarioId) REFERENCES Usuarios(id)
@@ -25,7 +25,7 @@ CREATE TABLE Clientes (
 );
 
 CREATE TABLE Veterinarios (
-   id INT NOT NULL PRIMARY KEY,
+   id INT AUTO_INCREMENT PRIMARY KEY,
    horarioTrabajo VARCHAR(100) NOT NULL,
    activo BOOLEAN NOT NULL DEFAULT TRUE,
    usuarioId INT NOT NULL,
