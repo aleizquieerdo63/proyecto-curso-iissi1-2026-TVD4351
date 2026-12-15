@@ -34,7 +34,7 @@ BEGIN
 
     IF NEW.fechaHoraProgramada <= NOW() THEN
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'RN-06: No se permite asignar una cita para una fecha pasada.';
+        SET MESSAGE_TEXT = 'No se permite asignar una cita para una fecha pasada.';
     END IF;
 
     SELECT activo
