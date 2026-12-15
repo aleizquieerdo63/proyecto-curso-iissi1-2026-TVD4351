@@ -1,19 +1,3 @@
--- Borrar
-SET FOREIGN_KEY_CHECKS = 0;
-
-TRUNCATE TABLE `citas`;
-TRUNCATE TABLE `mascotas`;
-TRUNCATE TABLE `veterinarios`;
-TRUNCATE TABLE `clientes`;
-TRUNCATE TABLE `usuarios`;
-
-ALTER TABLE `usuarios` AUTO_INCREMENT = 1;
-ALTER TABLE `clientes` AUTO_INCREMENT = 1;
-ALTER TABLE `veterinarios` AUTO_INCREMENT = 1;
-ALTER TABLE `mascotas` AUTO_INCREMENT = 1;
-ALTER TABLE `citas` AUTO_INCREMENT = 1;
-
-SET FOREIGN_KEY_CHECKS = 1;
 
 -- DATOS PARA INSERTAR
 INSERT INTO Usuarios (dni, nombre, apellidos, nombreUsuario, contrasena, telefono, correoElectronico) VALUES
